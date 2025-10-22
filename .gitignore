@@ -1,6 +1,84 @@
-# Ignore configuration files that may contain sensitive information.
+# ===========================================
+# .gitignore for Drupal 7
+# ===========================================
+
+# Ignore all log files
+*.log
+
+# Ignore temp files
+*~
+*.tmp
+*.temp
+
+# Ignore core files that are generated or modified during installation/update
+# (Usually, you don't commit the core Drupal files if managing them separately)
+# If you *do* commit core, comment out the next line:
+/core/
+
+# Ignore all files in the sites/default/files directory (and subdirectories)
+# This is where Drupal stores uploaded files, private files, etc.
+# You might want to keep the directory itself but ignore its contents.
+/sites/default/files/**
+# To keep the directory but ignore contents, remove the trailing /** and add:
+# /sites/default/files/
+# /sites/default/files/* # This line would ignore everything inside
+
+# Ignore settings.php files (and related like settings.local.php)
+# These contain sensitive information like database credentials
+sites/*/settings.php
+sites/*/settings.local.php
 sites/*/settings*.php
 
-# Ignore paths that contain user-generated content.
-sites/*/files
-sites/*/private
+# Ignore private hash salt file (if exists)
+sites/*/private_hash_salt.txt
+
+# Ignore Drush aliases (usually contain paths, URLs, credentials)
+sites/*/drushrc.php
+sites/*/*.aliases.drushrc.php
+drush/site-aliases/*.aliases.drushrc.php
+
+# Ignore backup and temp directories often used by contrib modules
+sites/*/backup_migrate/
+sites/*/files/backup_migrate/
+
+# Ignore pathauto aliases file (if stored in files directory)
+sites/*/files/pathauto.csv
+
+# Ignore configuration export directories (if using Features, CMI, etc.)
+# Adjust paths as needed based on your configuration management setup
+sites/*/files/config_*/
+config/
+
+# Ignore IDE specific files
+.project
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Ignore OS generated files
+.DS_Store
+Thumbs.db
+
+# Ignore Composer vendor directory if using Composer
+vendor/
+
+# Ignore Node.js related files if using for frontend builds
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Ignore common text editor temp files
+*.bak
+*.orig
+*.rej
+
+# Ignore any local development specific files not tracked elsewhere
+# Example: Local settings, secrets, etc.
+# .env # Uncomment if using environment files
+# secrets.json # Uncomment if you have other secret files
+
+# ===========================================
+# End of .gitignore for Drupal 7
+# ===========================================
