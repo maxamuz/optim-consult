@@ -1,0 +1,480 @@
+<?php
+
+/**
+ * Implements hook_menu().
+ */
+function migration_chio_menu() {
+  
+  $items['admin/config/development/migrate_chinaoptim'] = array(
+    'title' => 'Migrate chinaoptim.ru content',
+    'description' => 'Manage migration procces of all old content to this site',
+    'page callback' => 'migration_chio_info_page',    
+    'access arguments' => array('administer migration chio'),    
+  );
+
+  $items['admin/config/development/migrate_chinaoptim/info'] = array(
+    'title' => 'Information',    
+    'access arguments' => array('administer migration chio'),    
+    'type' => MENU_DEFAULT_LOCAL_TASK,
+  );
+
+  $items['admin/config/development/migrate_chinaoptim/settings'] = array(
+    'title' => 'Settings',
+    'page callback' => 'drupal_get_form',
+    'page arguments' => array('migration_chio_settings'),
+    'access arguments' => array('administer migration chio'),
+    'type' => MENU_LOCAL_TASK,    
+  );
+
+  $items['admin/config/development/migrate_chinaoptim/migrate-news'] = array(
+  	'title' => 'Migrate news',
+    'page callback' => 'drupal_get_form',
+    'page arguments' => array('migration_chio_migrate_content', 'news'),
+    'access arguments' => array('administer migration chio'),
+    'type' => MENU_LOCAL_ACTION,
+  );
+
+  $items['admin/config/development/migrate_chinaoptim/migrate-release'] = array(
+  	'title' => 'Migrate press-releases',
+    'page callback' => 'drupal_get_form',
+    'page arguments' => array('migration_chio_migrate_content', 'press_release'),
+    'access arguments' => array('administer migration chio'),
+    'type' => MENU_LOCAL_ACTION,
+  );
+
+  $items['admin/config/development/migrate_chinaoptim/migrate-pages'] = array(
+  	'title' => 'Migrate static pages',
+    'page callback' => 'drupal_get_form',
+    'page arguments' => array('migration_chio_migrate_content', 'page'),
+    'access arguments' => array('administer migration chio'),
+    'type' => MENU_LOCAL_ACTION,
+  );
+
+  $items['admin/config/development/migrate_chinaoptim/migrate-analytics'] = array(
+  	'title' => 'Migrate analytics',
+    'page callback' => 'drupal_get_form',
+    'page arguments' => array('migration_chio_migrate_content', 'analytics'),
+    'access arguments' => array('administer migration chio'),
+    'type' => MENU_LOCAL_ACTION,
+  );
+
+  return $items;
+}
+
+/**
+ * Implements hook_permission().
+ */
+function migration_chio_permission() {
+  return array(    
+    'administer migration chio' =>  array(
+      'title' => t('administer migration chinaoptim'),
+    ),
+  );
+}
+
+/**
+ * Статистика
+ */
+function migration_chio_info_page() {
+
+	$output = '<h2>Статистика миграции данных</h2>';
+
+	$query = db_select('migration_chio', 'm')->fields('m', array('type'));
+	$query->groupBy('m.type');
+	$query->addExpression('COUNT(m.id)', 'counts');
+	$query->orderBy('m.type', 'ASC');
+	$rows = $query->execute()->fetchAll();
+
+	$output .= "<pre>".print_r($rows, TRUE)."</pre>";
+
+	return $output;
+}
+
+/**
+ *
+ */
+function migration_chio_settings($form, &$form_state) {
+
+	$form['migration_chio_data_source_name'] = array(
+		'#type' => 'textfield',
+		'#title' => 'DB source target name',
+		'#default_value' => variable_get('migration_chio_data_source_name', 'data_source'),
+	);	
+
+	$users = db_select('users', 'u')->fields('u', array('uid', 'name'))->condition('u.uid', 0, '>')->execute()->fetchAllKeyed();
+
+	$form['migration_chio_content_author'] = array(
+		'#type' => 'select',
+		'#title' => 'Content author',
+		'#options' => $users,
+		'#default_value' => variable_get('migration_chio_content_author', 1),
+	);
+	
+	$filters = filter_formats();
+	$filter_options = array();
+	foreach($filters as $filter) {
+		$filter_options[$filter->format] = $filter->name;
+	}
+	$form['migration_chio_content_filter'] = array(
+		'#type' => 'select',
+		'#title' => 'Content filter',
+		'#options' => $filter_options,
+		'#default_value' => variable_get('migration_chio_content_filter', 'plain_text'),
+	);
+
+	$form['migration_chio_prelease_image_folder'] = array(
+		'#type' => 'textfield',
+		'#title' => 'Путь к папке с картинками релизов',
+		'#default_value' => variable_get('migration_chio_prelease_image_folder', ''),
+	);
+
+	return system_settings_form($form);
+}
+
+/**
+ *
+ */
+function migration_chio_migrate_content($form, &$form_state, $content_type = 'news') {
+
+	$chio_db_target = variable_get('migration_chio_data_source_name', 'data_source');
+
+	$contents = $maps = array();
+	switch ($content_type) {
+		case 'press_release':
+			$contents = db_select('prelease', 'n', array('target' => $chio_db_target))
+										->fields('n')->execute()->fetchAll();
+			$maps = db_select('migration_chio', 'c')->fields('c')
+								->condition('type', $content_type)->orderBy('chio_id', 'DESC')->execute()->fetchAll();							
+			break;
+
+		case 'analytics':
+			$contents = db_select('analytics', 'n', array('target' => $chio_db_target))
+										->fields('n')->execute()->fetchAll();
+			$maps = db_select('migration_chio', 'c')->fields('c')
+								->condition('type', $content_type)->orderBy('chio_id', 'DESC')->execute()->fetchAll();							
+			break;	
+
+		case 'page':
+			$query = db_select('simpart', 's1', array('target' => $chio_db_target));
+			$query->join('simpart', 's2', " s1.id = s2.parent_id ");
+			$query->condition('s1.parent_id', 102);
+			$query->fields('s2');
+			$query->addExpression("CONCAT(s1.link,'/', s2.link)", 'lk');
+			$query->orderBy('s1.parent_id', 'ASC')->orderBy('s2.parent_id', 'ASC')->orderBy('s2.sub_id', 'ASC');
+			$contents = $query->execute()->fetchAll();
+			$maps = db_select('migration_chio', 'c')->fields('c')
+								->condition('type', $content_type)->orderBy('chio_id', 'DESC')->execute()->fetchAll();							
+			break;	
+		
+		default:
+			$contents = db_select('news', 'n', array('target' => $chio_db_target))
+										->fields('n')->execute()->fetchAll();
+			$maps = db_select('migration_chio', 'c')->fields('c')
+								->condition('type', 'news')->orderBy('chio_id', 'DESC')->execute()->fetchAll();
+			break;
+	}
+
+	$form['content_type'] = array(
+		'#type' => 'value',
+		'#value' => $content_type,
+	);
+
+	$form['materials_count'] = array(
+		'#type' => 'item',
+		'#title' => 'Materials count',
+		'#markup' => count($contents),
+	);
+
+	$form['imported_count'] = array(
+		'#type' => 'item',
+		'#title' => 'Imported materials count',
+		'#markup' => count($maps),		
+	);
+
+	if ($contents && count($contents) > count($maps) ) {
+		$form['range'] = array(
+			'#title' => 'Material count for import',
+			'#type' => 'textfield',
+			'#default_value' => 1,
+			'#description' => 'If set 0 - all materials which not imported yet will be migrate.',
+			'#required' => TRUE,
+			'#size' => 2,
+		);	
+
+		$form['submit'] = array(
+			'#type' => 'submit',
+			'#value' => 'migrate',
+		);
+		$form['#submit'][] = 'migration_chio_migrate_content_submit';	
+	} elseif (count($contents) == count($maps)) {
+		$form['mess'] = array(
+			'#markup' => '<h3>Нечего имопртировать!</h3>',
+		);
+	} else {
+		$form['mess'] = array(
+			'#markup' => '<h3>Миграция недоступна!</h3>',
+		);
+	} 	
+
+	return $form;
+}
+
+/**
+ *
+ */
+function migration_chio_migrate_news_validate($form, &$form_state) {
+	if (!is_numeric($form_state['values']['range'])) {
+		form_set_error('range', 'Material count must be a numeric!');
+	}
+}
+
+/**
+ *
+ */
+function migration_chio_migrate_content_submit($form, &$form_state) {
+
+	if (form_get_errors()) {
+		return;
+	}
+
+	$content_type = $form_state['values']['content_type'];
+	$chio_db_target = variable_get('migration_chio_data_source_name', 'data_source');
+	$filter_format = variable_get('migration_chio_content_filter', 'plain_text');
+	$range = $form_state['values']['range'];
+	$author = variable_get('migration_chio_content_author', 1);
+
+	$query = db_select('migration_chio', 'm')						
+						->condition('m.type', $content_type);
+	$query->addExpression('MAX(chio_id)', 'last_id');
+	$last_inserted_news_id = $query->execute()->fetchField();
+	if (!$last_inserted_news_id)
+		$last_inserted_news_id = 0;
+
+	$rows = $maps = array();
+	switch ($content_type) {
+		case 'press_release':
+			$query = db_select('prelease', 'n', array('target' => $chio_db_target))
+								->fields('n')
+								->condition('id', $last_inserted_news_id, '>')						
+								->orderBy('id', 'ASC');
+			$query->addExpression('UNIX_TIMESTAMP(n.date)', 'date_int');					
+			if ($range) {		
+				$query->range(0,$range);
+			}	
+			$rows =	$query->execute()->fetchAll();	
+
+			break;
+
+		case 'analytics':
+			$query = db_select('analytics', 'n', array('target' => $chio_db_target))
+								->fields('n')
+								->condition('id', $last_inserted_news_id, '>')						
+								->orderBy('id', 'ASC');
+			if ($range) {		
+				$query->range(0,$range);
+			}	
+			$rows =	$query->execute()->fetchAll();	 
+
+			break;	
+
+		case 'page':
+			$query = db_select('simpart', 's1', array('target' => $chio_db_target));
+			$query->join('simpart', 's2', " s1.id = s2.parent_id ");
+			$query->condition('s1.parent_id', 102);
+			$query->fields('s2');
+			$query->condition('s2.id', $last_inserted_news_id, '>');
+			$query->addExpression("CONCAT(s1.link,'/', s2.link)", 'lk');
+			$query->orderBy('s2.id', 'ASC');
+			if ($range) {		
+				$query->range(0,$range);
+			}	
+			$rows =	$query->execute()->fetchAll();
+
+			break;	
+		
+		default:
+			$query = db_select('news', 'n', array('target' => $chio_db_target))
+								->fields('n')
+								->condition('id', $last_inserted_news_id, '>')
+								->orderBy('id', 'ASC');
+			$query->addExpression('UNIX_TIMESTAMP(n.date)', 'date_int');					
+			if ($range) {		
+				$query->range(0,$range);
+			}	
+			$rows =	$query->execute()->fetchAll();	
+			break;
+	}	
+
+	foreach($rows AS $news) {
+
+		$node = entity_create('node', array('type' => $content_type));
+		$node->uid = $author;
+		if (!empty($news->date_int))  {
+			$node->created = $news->date_int;	
+		}		
+		$node_wrapper = entity_metadata_wrapper('node', $node); //dsm($node_wrapper->getPropertyInfo());
+
+		$node_wrapper->title = isset($news->namelong) ? $news->namelong : $news->name;		
+		if (!empty($news->announce)) {
+			$node_wrapper->body->summary = $news->announce;	
+		}
+		
+		// копирование картинок
+		$text = _copy_images_from_text($news->text);
+		$text = check_markup($text, $filter_format);
+		$node_wrapper->body->value = $text;
+		$node_wrapper->body->format = $filter_format;	
+
+		if (!empty($news->status)) {
+			$node_wrapper->status = $news->status;
+		}
+
+		// files
+		if ($content_type == 'press_release' && $news->pic) {
+			// надо скопировать фотки
+			$pic_folder = variable_get('migration_chio_prelease_image_folder', '');
+			$source = $pic_folder.'/'.$news->id.'.jpg';			
+			$destination = "public://prelease/".$news->id.'.jpg';			
+			$file = file_save_data(file_get_contents($source), $destination);
+			$node_wrapper->field_release_image->file->set($file);
+		}
+		
+		$node_wrapper->save();		
+
+		if ($nid = $node_wrapper->nid->value()) {
+
+			// metatags
+			$metatags = array(
+				LANGUAGE_NONE => array(
+					'title' => array(
+						'value' => $news->name,
+					),					
+				),
+			);
+			if (!empty($news->keywords)) {
+				$metatags[LANGUAGE_NONE]['keywords'] = array('value' => $news->keywords);
+			}
+			if (!empty($news->description)) {
+				$metatags[LANGUAGE_NONE]['description'] = array('value' => $news->description);
+			}			
+			$node = $node_wrapper->value(); 
+			$revisions = node_revision_list($node);  // 
+			metatag_metatags_save('node', $node->nid, current($revisions)->vid, $metatags, $content_type);
+			
+			// path
+			$path = array();
+			switch ($content_type) {
+				case 'press_release':
+					$path = array(
+						'source' => 'node/'.$node->nid,
+						'alias' => 'press-center/releases/'.$news->id,
+					);
+					break;
+
+				case 'analytics':
+					$path = array(
+						'source' => 'node/'.$node->nid,
+						'alias' => 'analytics/'.$news->id,
+					);
+					break;
+
+				case 'page':
+					$path = array(
+						'source' => 'node/'.$node->nid,
+						'alias' => $news->lk,
+					);
+					break;	
+				
+				case 'news':
+					$path = array(
+						'source' => 'node/'.$node->nid,
+						'alias' => 'press-center/news/'.$news->id,
+					);			
+					break;
+			}
+			if ($path) {
+				pathauto_node_delete($node);
+				pathauto_entity_state_save('node', $node, FALSE);
+				path_save($path);
+			}		
+			// сразу в менюшку
+			if ($content_type == 'page' && preg_match("/(^services|^inspect|^exhibitions|^special|^china)\//", $news->lk, $match)) {				
+				$item = array(
+				  'link_title' => $news->name,
+				  'link_path' => 'node/'.$node->nid,
+				  'menu_name' => 'menu-'.$match[1],
+				);
+				menu_link_save($item);
+			}
+
+			$map_id = db_insert('migration_chio')->fields(array(
+				'type' => $content_type,
+				'nid' => $nid,
+				'chio_id' => $news->id,
+				'added'	=> REQUEST_TIME,
+			))->execute();
+			if (!$map_id)	{
+				drupal_set_message('Error on insert map record form material <em>'.$news->name.'</em> ['.$news->id.', nid='.$nid.']' ,'error');	
+			} else {
+				$maps[] = $map_id;
+			}
+		} else {
+			drupal_set_message('Error on save node - <em>'.$news->name.'</em> ['.$news->id.']' ,'error');
+		}	
+	}	
+	
+	$errors = drupal_get_messages('error');
+	if (!$errors) {
+		drupal_set_message(count($maps).' materials are migrated!');
+	}	
+
+	$form_state['redirect'] = 'admin/config/development/migrate_chinaoptim';
+	return;
+}
+
+/**
+ *
+ */
+function _copy_images_from_text($text = '') {
+
+	if ($text == '')
+		return '';
+
+	$pattern = array(
+		"/src=\"\/pics\/analytics/",
+		"/src=\"\/pics\/art/",
+		"/src=\"\/pics\/gal/",
+		"/src=\"\/pics\/news/",
+	);
+	$replacement = array(
+		"src=\"/sites/default/files/analytics",
+		"src=\"/sites/default/files/pages",
+		"src=\"/sites/default/files/gallery",
+		"src=\"/sites/default/files/news",
+	);
+	
+	$text = preg_replace($pattern, $replacement, $text);
+
+	return $text;
+}
+/*
+$wr = entity_metadata_wrapper('node', 539);
+$text = _copy_images_from_text($wr->body->value->value());
+		$wr->body->value = $text;
+$wr->save();*/
+
+// $chio_db_target = variable_get('migration_chio_data_source_name', 'data_source');
+// $page_map = db_select('migration_chio', 'm')->fields('m')->condition('m.type', 'page')->execute()->fetchAll();
+// dsm($page_map);
+// foreach($page_map as $pm) {
+//   //$node_wrapper = entity_metadata_wrapper('node', $pm->nid);
+//   $query = db_select('simpart', 's', array('target' => $chio_db_target))->fields('s');
+//   $query->condition('s.id', $pm->chio_id);
+//   $chi_page = $query->execute()->fetchObject();
+//   $nm = metatag_metatags_load('node', $pm->id); //dsm($nm);
+//   //dsm($pm->nid.': '.$nm[LANGUAGE_NONE]['title']['value'].'<br />'.$pm->chio_id.': '.$chi_page->metatitle);
+//   $nm[LANGUAGE_NONE]['title']['value'] = $chi_page->metatitle;
+//   $revisions = node_revision_list(node_load($pm->nid));  // 
+//   metatag_metatags_save('node', $pm->nid, current($revisions)->vid, $nm, 'page');
+//   //break;
+// }

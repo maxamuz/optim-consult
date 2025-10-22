@@ -1,0 +1,25 @@
+name = ChinaOptim theme
+description = Theme for http://www.optim-consult.com site
+core = 7.x
+
+;;;;;;;;;;;;;;;;;;;;; 
+;; Regions
+;;;;;;;;;;;;;;;;;;;;;
+
+;regions[seacrh_box]     = 'Search Box'
+;regions[navigation]     = 'Navigation'
+;regions[cart]         	= 'Cart'
+;regions[towns]         	= 'Towns'
+;regions[login_form] 		= 'Login form'
+;regions[slider]         = 'Slider'
+;regions[highlighted]    = 'Highlighted'
+;regions[help]           = 'Help'
+;regions[news]        		= 'News'
+;regions[content]        = 'Content'
+;regions[sidebar]  			= 'Sidebar'
+;regions[footer]         = 'Footer'
+;regions[footer_menu] 		= 'Footer menu'
+
+stylesheets[all][] = less/style.less
+scripts[] = js/scripts.js
+

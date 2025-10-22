@@ -1,0 +1,7 @@
+name = Migration chinaoptim.ru site
+description = System for migrate content <a href="http://chinaoptim.ru">chinaoptim.ru</a> site to drupal 7 with mapping data
+package = chinaoptim
+core = 7.x
+configure = admin/config/development/migrate_chinaoptim
+
+dependencies[] = entity

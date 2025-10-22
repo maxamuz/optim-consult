@@ -1,0 +1,7 @@
+<?php
+/**
+ * @file
+ * Code for the ChinaOptim node types feature.
+ */
+
+include_once 'chinaoptim_general_nodetypes.features.inc';
